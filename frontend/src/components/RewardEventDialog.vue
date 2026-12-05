@@ -1,13 +1,13 @@
 <template>
   <el-dialog
     v-model="visible"
-    title="新增活动"
+    :title="event ? '修改活动' : '新增活动'"
     width="min(540px, 94vw)"
     append-to-body
     :close-on-click-modal="!saving"
     :close-on-press-escape="!saving"
     :show-close="!saving"
-    @closed="reset"
+    @open="populateForm"
   >
     <el-form label-position="top" :disabled="saving" @submit.prevent="save">
       <el-form-item label="版本" required>
@@ -45,10 +45,10 @@ import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { eventRewardsApi, type RewardEvent, type RewardEventInput } from '../api'
 
-const props = defineProps<{ modelValue: boolean }>()
+const props = defineProps<{ modelValue: boolean; event?: RewardEvent }>()
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
-  (e: 'created', event: RewardEvent): void
+  (e: 'saved', event: RewardEvent): void
 }>()
 
 const visible = computed({
@@ -67,7 +67,14 @@ const grades = [
   { key: 'gold', label: '金色' }
 ] as const
 
-const reset = () => Object.assign(form, initialForm())
+const populateForm = () => {
+  if (!props.event) {
+    Object.assign(form, initialForm())
+    return
+  }
+  const { id, ...input } = props.event
+  Object.assign(form, input)
+}
 
 const save = async () => {
   if (saving.value) return
@@ -76,9 +83,10 @@ const save = async () => {
     return
   }
 
+  const eventId = props.event?.id
   saving.value = true
   try {
-    const { data } = await eventRewardsApi.createEvent({
+    const input: RewardEventInput = {
       version: form.version,
       name: form.name,
       astrites: form.astrites ?? 0,
@@ -87,13 +95,16 @@ const save = async () => {
       blue: form.blue ?? 0,
       purple: form.purple ?? 0,
       gold: form.gold ?? 0
-    })
+    }
+    const { data } = eventId
+      ? await eventRewardsApi.updateEvent(eventId, input)
+      : await eventRewardsApi.createEvent(input)
     visible.value = false
-    ElMessage.success('已新增活动')
-    emit('created', data)
+    ElMessage.success(eventId ? '已更新活动' : '已新增活动')
+    emit('saved', data)
   } catch (error) {
     const detail = (error as { response?: { data?: { detail?: string } } }).response?.data?.detail
-    ElMessage.error(detail || '新增活动失败')
+    ElMessage.error(detail || (eventId ? '修改活动失败' : '新增活动失败'))
   } finally {
     saving.value = false
   }

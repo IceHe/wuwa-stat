@@ -74,10 +74,15 @@ func EnsureSchema(ctx context.Context, database *sql.DB) error {
 			gold INTEGER NOT NULL DEFAULT 0 CHECK (gold >= 0),
 			UNIQUE (version, name)
 		)`,
-		`INSERT INTO reward_events (version, name, astrites, tuners) VALUES
-			('3.8', '梦野寻奇', 300, 400),
-			('3.8', '第二索拉：未名之梦', 1200, 100)
-			ON CONFLICT (version, name) DO NOTHING`,
+		`ALTER TABLE reward_events ADD COLUMN IF NOT EXISTS seed_key TEXT UNIQUE`,
+		`UPDATE reward_events AS existing SET seed_key = defaults.seed_key
+			FROM (VALUES ('dream-wilds', '梦野寻奇'), ('second-solaris', '第二索拉：未名之梦')) AS defaults(seed_key, name)
+			WHERE existing.version = '3.8' AND existing.name = defaults.name AND existing.seed_key IS NULL
+				AND NOT EXISTS (SELECT 1 FROM reward_events WHERE seed_key = defaults.seed_key)`,
+		`INSERT INTO reward_events (seed_key, version, name, astrites, tuners) VALUES
+			('dream-wilds', '3.8', '梦野寻奇', 300, 400),
+			('second-solaris', '3.8', '第二索拉：未名之梦', 1200, 100)
+			ON CONFLICT DO NOTHING`,
 		`CREATE TABLE IF NOT EXISTS event_reward_records (
 			id BIGSERIAL PRIMARY KEY,
 			event_id BIGINT NOT NULL REFERENCES reward_events(id),

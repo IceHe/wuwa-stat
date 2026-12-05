@@ -473,6 +473,7 @@ interface EventRewardFilters {
 export const eventRewardsApi = {
   getEvents: () => api.get<RewardEvent[]>('/reward-events'),
   createEvent: (event: RewardEventInput) => api.post<RewardEvent>('/reward-events', event),
+  updateEvent: (id: number, event: RewardEventInput) => api.put<RewardEvent>(`/reward-events/${id}`, event),
   createRecord: (record: EventRewardRecordInput) => api.post<EventRewardRecord>('/event-reward-records', record),
   getRecords: (params: EventRewardFilters & { skip: number; limit: number }) =>
     api.get<{ data: EventRewardRecord[]; total: number }>('/event-reward-records', { params }),

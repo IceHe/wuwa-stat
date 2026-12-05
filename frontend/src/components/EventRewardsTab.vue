@@ -3,7 +3,7 @@
     <template #header>
       <div class="card-heading">
         <span>录入活动奖励</span>
-        <el-button @click="dialogVisible = true">新增活动</el-button>
+        <el-button @click="openEventDialog()">新增活动</el-button>
       </div>
     </template>
     <el-form label-position="top" :disabled="saving" @submit.prevent="submitRecord">
@@ -14,9 +14,12 @@
         <PlayerIdField v-model="playerId" :player-ids="recentPlayerIds" />
       </el-form-item>
       <el-form-item label="活动" required>
-        <el-select v-model="eventId" :loading="eventsLoading" filterable placeholder="选择活动">
-          <el-option v-for="event in events" :key="event.id" :value="event.id" :label="eventLabel(event)" />
-        </el-select>
+        <div class="event-field">
+          <el-select v-model="eventId" :loading="eventsLoading" filterable placeholder="选择活动">
+            <el-option v-for="event in events" :key="event.id" :value="event.id" :label="eventLabel(event)" />
+          </el-select>
+          <el-button :disabled="!selectedEvent" @click="openEventDialog(selectedEvent)">修改活动</el-button>
+        </div>
         <span v-if="selectedEvent" class="field-note">活动奖励 {{ rewardSummary(selectedEvent) }}</span>
       </el-form-item>
       <div class="number-fields">
@@ -25,7 +28,7 @@
         </el-form-item>
         <el-form-item label="获得星声" required>
           <el-input-number
-            :key="selectedEvent?.id ?? 0"
+            :key="`${selectedEvent?.id}-${selectedEvent?.astrites}`"
             v-model="astrites"
             :disabled="!selectedEvent"
             :min="0"
@@ -37,7 +40,7 @@
       </div>
       <el-button type="primary" native-type="submit" :loading="saving">录入</el-button>
     </el-form>
-    <RewardEventDialog v-model="dialogVisible" @created="handleEventCreated" />
+    <RewardEventDialog v-model="dialogVisible" :event="editingEvent" @saved="handleEventSaved" />
   </el-card>
 
   <el-card :class="{ 'spaced-card': canEdit }">
@@ -170,6 +173,7 @@ const date = ref(currentGameDate())
 const duration = ref<number>()
 const astrites = ref<number>()
 const dialogVisible = ref(false)
+const editingEvent = ref<RewardEvent>()
 const saving = ref(false)
 const deleting = reactive(new Set<number>())
 const eventsLoading = ref(false)
@@ -186,6 +190,7 @@ const filters = ref<{ event_id?: number; player_id?: string }>({})
 const recentPlayerIds = ref<string[]>([])
 let recordsRequest = 0
 let statsRequest = 0
+let eventsRequest = 0
 let dateEdited = false
 let dateTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -229,13 +234,15 @@ const showError = (error: unknown, fallback: string) => {
 }
 
 const loadEvents = async () => {
+  const request = ++eventsRequest
   eventsLoading.value = true
   try {
-    mergeEvents((await eventRewardsApi.getEvents()).data)
+    const { data } = await eventRewardsApi.getEvents()
+    if (request === eventsRequest) mergeEvents(data)
   } catch (error) {
-    showError(error, '加载活动列表失败')
+    if (request === eventsRequest) showError(error, '加载活动列表失败')
   } finally {
-    eventsLoading.value = false
+    if (request === eventsRequest) eventsLoading.value = false
   }
 }
 
@@ -295,9 +302,16 @@ const applyFilters = () => {
   loadResults()
 }
 
-const handleEventCreated = (event: RewardEvent) => {
+const openEventDialog = (event?: RewardEvent) => {
+  editingEvent.value = event
+  dialogVisible.value = true
+}
+
+const handleEventSaved = (event: RewardEvent) => {
   mergeEvents([event])
   eventId.value = event.id
+  void loadEvents()
+  if (editingEvent.value) void loadStats()
 }
 
 const submitRecord = async () => {
@@ -352,7 +366,13 @@ const scheduleDateChange = () => {
   }, next.getTime() - Date.now() + 1000)
 }
 
-watch(eventId, () => { astrites.value = selectedEvent.value?.astrites === 0 ? 0 : undefined })
+watch([eventId, () => selectedEvent.value?.astrites], ([id, maximum], [previousId]) => {
+  if (maximum === 0) {
+    astrites.value = 0
+  } else if (id !== previousId || (maximum != null && astrites.value != null && astrites.value > maximum)) {
+    astrites.value = undefined
+  }
+})
 onMounted(() => {
   refresh()
   scheduleDateChange()
@@ -370,7 +390,17 @@ onBeforeUnmount(() => clearTimeout(dateTimer))
   gap: 8px;
 }
 
-.el-form:not(.el-form--inline) .el-select { width: 100%; }
+.event-field {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+}
+
+.event-field .el-select {
+  flex: 1;
+  min-width: 0;
+}
+
 .el-form--inline .el-select { width: 230px; }
 
 .number-fields {

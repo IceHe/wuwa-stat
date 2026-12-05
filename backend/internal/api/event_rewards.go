@@ -4,10 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type rewardEventInput struct {
@@ -101,34 +104,39 @@ func (a *API) getRewardEvents(w http.ResponseWriter, r *http.Request, _ authCont
 	writeJSON(w, http.StatusOK, events)
 }
 
-func (a *API) createRewardEvent(w http.ResponseWriter, r *http.Request, _ authContext) {
+func readRewardEventInput(r *http.Request) (rewardEventInput, error) {
 	var input rewardEventInput
 	if err := readJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
+		return input, err
 	}
 
 	input.Version = strings.TrimSpace(input.Version)
 	input.Name = strings.TrimSpace(input.Name)
 	if !eventVersionPattern.MatchString(input.Version) || input.Name == "" {
-		writeError(w, http.StatusBadRequest, "请输入有效的版本号（如 3.8）和活动名称")
-		return
+		return input, errors.New("请输入有效的版本号（如 3.8）和活动名称")
 	}
 	if strings.Count(input.Version, ".") == 2 {
 		input.Version = strings.TrimSuffix(input.Version, ".0")
 	}
 	for _, quantity := range []int32{input.Astrites, input.Tuners, input.Green, input.Blue, input.Purple, input.Gold} {
 		if quantity < 0 {
-			writeError(w, http.StatusBadRequest, "奖励数量不能为负数")
-			return
+			return input, errors.New("奖励数量不能为负数")
 		}
 	}
+	return input, nil
+}
 
+func (a *API) createRewardEvent(w http.ResponseWriter, r *http.Request, _ authContext) {
+	input, err := readRewardEventInput(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
 	event := rewardEvent{rewardEventInput: input}
-	err := a.db.QueryRowContext(ctx, `
+	err = a.db.QueryRowContext(ctx, `
 		INSERT INTO reward_events (version, name, astrites, tuners, green, blue, purple, gold)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (version, name) DO NOTHING
@@ -143,6 +151,69 @@ func (a *API) createRewardEvent(w http.ResponseWriter, r *http.Request, _ authCo
 		return
 	}
 	writeJSON(w, http.StatusCreated, event)
+}
+
+func (a *API) updateRewardEvent(w http.ResponseWriter, r *http.Request, _ authContext) {
+	if r.Method != http.MethodPut {
+		methodNotAllowed(w)
+		return
+	}
+	id, err := parseIDFromPath(r.URL.Path, "/api/reward-events/")
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "活动 ID 无效")
+		return
+	}
+	input, err := readRewardEventInput(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "修改活动失败")
+		return
+	}
+	defer tx.Rollback()
+
+	// Lock the activity before reading records so concurrent submissions use a consistent reward limit.
+	err = tx.QueryRowContext(ctx, "SELECT id FROM reward_events WHERE id = $1 FOR NO KEY UPDATE", id).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "活动不存在")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "修改活动失败")
+		return
+	}
+	var highestRecorded int32
+	err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(astrites), 0) FROM event_reward_records WHERE event_id = $1", id).Scan(&highestRecorded)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "修改活动失败")
+		return
+	}
+	if input.Astrites < highestRecorded {
+		writeError(w, http.StatusConflict, fmt.Sprintf("星声奖励不能低于已有录入的最高值（%d）", highestRecorded))
+		return
+	}
+	_, err = tx.ExecContext(ctx, `
+		UPDATE reward_events SET version = $2, name = $3, astrites = $4, tuners = $5,
+			green = $6, blue = $7, purple = $8, gold = $9
+		WHERE id = $1
+	`, id, input.Version, input.Name, input.Astrites, input.Tuners, input.Green, input.Blue, input.Purple, input.Gold)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		writeError(w, http.StatusConflict, "该版本已存在同名活动")
+		return
+	}
+	if err != nil || tx.Commit() != nil {
+		writeError(w, http.StatusInternalServerError, "修改活动失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, rewardEvent{ID: id, rewardEventInput: input})
 }
 
 func (a *API) handleEventRewardRecords(w http.ResponseWriter, r *http.Request) {
@@ -179,6 +250,7 @@ func (a *API) createEventRewardRecord(w http.ResponseWriter, r *http.Request, au
 	err := a.db.QueryRowContext(ctx, `
 		INSERT INTO event_reward_records (event_id, date, player_id, duration_minutes, astrites, created_by_user_id)
 		SELECT id, $2, $3, $4, $5, $6 FROM reward_events WHERE id = $1 AND astrites >= $5
+		FOR SHARE
 		RETURNING `+eventRewardRecordColumns,
 		input.EventID, input.Date, input.PlayerID, *input.DurationMinutes, *input.Astrites, auth.UserID).
 		Scan(&record.ID, &record.EventID, &record.Date, &record.PlayerID, &record.DurationMinutes, &record.Astrites, &record.CreatedByUserID, &record.CreatedAt)
