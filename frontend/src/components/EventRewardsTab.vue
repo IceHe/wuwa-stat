@@ -102,7 +102,7 @@
   <el-card class="spaced-card" v-loading="statsLoading || eventsLoading">
     <template #header><span>按活动统计</span></template>
     <p class="field-note">
-      每星声耗时按总用时 ÷ 实际获得的总星声计算。
+      每抽/分钟按实际获得的总星声 ÷ {{ astritesPerPull }} ÷ 总用时（分钟）计算。
       素材耗时按拿满星声的记录的平均耗时 ÷ 活动奖励数量估算。无星声奖励的活动使用全部记录。
     </p>
     <el-table :data="summaryRows" stripe empty-text="暂无活动">
@@ -124,8 +124,8 @@
       <el-table-column label="最短时长（分）" width="130">
         <template #default="{ row }">{{ row.stats?.shortest_minutes ?? '—' }}</template>
       </el-table-column>
-      <el-table-column label="每星声（秒）" width="115">
-        <template #default="{ row }">{{ formatNumber(row.stats?.seconds_per_astrite) }}</template>
+      <el-table-column label="每抽/分钟" width="115">
+        <template #default="{ row }">{{ formatPullsPerMinute(row.stats) }}</template>
       </el-table-column>
       <el-table-column label="其他素材（估算秒/件）" min-width="185">
         <template #default="{ row }">
@@ -222,6 +222,13 @@ const summaryRows = computed(() => {
 
 const numberFormatter = new Intl.NumberFormat('zh-CN', { maximumSignificantDigits: 4 })
 const formatNumber = (value?: number | null) => value == null ? '—' : numberFormatter.format(value)
+const astritesPerPull = 160
+const formatPullsPerMinute = (stat?: EventRewardStats) => {
+  if (!stat?.record_count) return '—'
+
+  const secondsPerAstrite = stat.seconds_per_astrite
+  return formatNumber(secondsPerAstrite == null ? 0 : 60 / (secondsPerAstrite * astritesPerPull))
+}
 const versionOrder = new Intl.Collator('en', { numeric: true })
 const mergeEvents = (items: RewardEvent[]) => {
   const catalog = new Map(eventsById.value)
