@@ -96,7 +96,7 @@ func (a *API) createAscensionRecords(w http.ResponseWriter, r *http.Request, aut
 }
 
 func (a *API) getAscensionRecords(w http.ResponseWriter, r *http.Request, _ authContext) {
-	params, err := buildListQueryParams(r)
+	params, err := buildListQueryParams(r, true)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

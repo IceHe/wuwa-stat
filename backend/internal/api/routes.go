@@ -45,6 +45,10 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("/api/echo-main-records/", a.handleEchoMainRecordByID)
 	mux.HandleFunc("/api/echo-main-stats", a.withView(a.handleEchoMainStats))
 	mux.HandleFunc("/api/echo-main-player-ids", a.withView(a.handleEchoMainPlayerIDs))
+	mux.HandleFunc("/api/reward-events", a.handleRewardEvents)
+	mux.HandleFunc("/api/event-reward-records", a.handleEventRewardRecords)
+	mux.HandleFunc("/api/event-reward-records/", a.withEdit(a.deleteEventRewardRecord))
+	mux.HandleFunc("/api/event-reward-stats", a.withView(a.getEventRewardStats))
 	return a.withCORS(mux)
 }
 

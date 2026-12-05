@@ -96,7 +96,7 @@ func (a *API) createResonanceRecords(w http.ResponseWriter, r *http.Request, aut
 }
 
 func (a *API) getResonanceRecords(w http.ResponseWriter, r *http.Request, _ authContext) {
-	params, err := buildListQueryParams(r)
+	params, err := buildListQueryParams(r, true)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

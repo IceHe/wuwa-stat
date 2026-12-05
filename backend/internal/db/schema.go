@@ -62,6 +62,34 @@ func EnsureSchema(ctx context.Context, database *sql.DB) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_echo_main_records_date ON echo_main_records(date)`,
 		`CREATE INDEX IF NOT EXISTS idx_echo_main_records_player_id ON echo_main_records(player_id)`,
+		`CREATE TABLE IF NOT EXISTS reward_events (
+			id BIGSERIAL PRIMARY KEY,
+			version TEXT NOT NULL,
+			name TEXT NOT NULL,
+			astrites INTEGER NOT NULL DEFAULT 0 CHECK (astrites >= 0),
+			tuners INTEGER NOT NULL DEFAULT 0 CHECK (tuners >= 0),
+			green INTEGER NOT NULL DEFAULT 0 CHECK (green >= 0),
+			blue INTEGER NOT NULL DEFAULT 0 CHECK (blue >= 0),
+			purple INTEGER NOT NULL DEFAULT 0 CHECK (purple >= 0),
+			gold INTEGER NOT NULL DEFAULT 0 CHECK (gold >= 0),
+			UNIQUE (version, name)
+		)`,
+		`INSERT INTO reward_events (version, name, astrites, tuners) VALUES
+			('3.8', '梦野寻奇', 300, 400),
+			('3.8', '第二索拉：未名之梦', 1200, 100)
+			ON CONFLICT (version, name) DO NOTHING`,
+		`CREATE TABLE IF NOT EXISTS event_reward_records (
+			id BIGSERIAL PRIMARY KEY,
+			event_id BIGINT NOT NULL REFERENCES reward_events(id),
+			date DATE NOT NULL,
+			player_id TEXT NOT NULL,
+			duration_minutes INTEGER NOT NULL CHECK (duration_minutes > 0),
+			astrites INTEGER NOT NULL CHECK (astrites >= 0),
+			created_by_user_id BIGINT NOT NULL,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_event_reward_records_event_id ON event_reward_records(event_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_event_reward_records_player_id ON event_reward_records(player_id)`,
 	}
 
 	for _, statement := range statements {
@@ -102,4 +130,5 @@ func PrintSchemaSummary() {
 	fmt.Println("- 字段: id, date, player_id, sola_level, claim_count, gold, purple, blue, green, created_by_user_id, created_at")
 	fmt.Println("- 表名: echo_main_records")
 	fmt.Println("- 字段: id, date, player_id, sola_level, c3_main_stat, c1_main_stat, tacet_domain, echo_set, created_by_user_id, created_at")
+	fmt.Println("- 表名: reward_events, event_reward_records")
 }

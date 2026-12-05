@@ -424,3 +424,58 @@ export const echoMainApi = {
 
   deleteRecord: (id: number) => api.delete(`/echo-main-records/${id}`)
 }
+
+export interface RewardEventInput {
+  version: string
+  name: string
+  astrites: number
+  tuners: number
+  green: number
+  blue: number
+  purple: number
+  gold: number
+}
+
+export interface RewardEvent extends RewardEventInput {
+  id: number
+}
+
+export interface EventRewardRecordInput {
+  event_id: number
+  date: string
+  player_id: string
+  duration_minutes: number
+  astrites: number
+}
+
+export interface EventRewardRecord extends EventRewardRecordInput {
+  id: number
+  created_by_user_id: number
+  created_at: string
+}
+
+export interface EventRewardStats {
+  event_id: number
+  record_count: number
+  average_minutes: number
+  shortest_minutes: number
+  mode_minutes: string
+  seconds_per_astrite: number | null
+  material_average_minutes: number | null
+  material_sample_count: number
+}
+
+interface EventRewardFilters {
+  player_id?: string
+  event_id?: number
+}
+
+export const eventRewardsApi = {
+  getEvents: () => api.get<RewardEvent[]>('/reward-events'),
+  createEvent: (event: RewardEventInput) => api.post<RewardEvent>('/reward-events', event),
+  createRecord: (record: EventRewardRecordInput) => api.post<EventRewardRecord>('/event-reward-records', record),
+  getRecords: (params: EventRewardFilters & { skip: number; limit: number }) =>
+    api.get<{ data: EventRewardRecord[]; total: number }>('/event-reward-records', { params }),
+  getStats: (params: EventRewardFilters) => api.get<EventRewardStats[]>('/event-reward-stats', { params }),
+  deleteRecord: (id: number) => api.delete(`/event-reward-records/${id}`)
+}

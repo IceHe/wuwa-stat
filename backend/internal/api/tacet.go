@@ -117,7 +117,7 @@ func (a *API) createTacetRecords(w http.ResponseWriter, r *http.Request, auth au
 }
 
 func (a *API) getTacetRecords(w http.ResponseWriter, r *http.Request, _ authContext) {
-	params, err := buildListQueryParams(r)
+	params, err := buildListQueryParams(r, true)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

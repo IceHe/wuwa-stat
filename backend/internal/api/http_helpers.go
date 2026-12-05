@@ -119,8 +119,8 @@ func buildFilterBuilderFromRequest(r *http.Request, includeSolaLevel bool) (filt
 	return buildCommonFilters(playerID, startDate, endDate, solaLevel)
 }
 
-func buildListQueryParams(r *http.Request) (listQueryParams, error) {
-	filters, err := buildFilterBuilderFromRequest(r, true)
+func buildListQueryParams(r *http.Request, includeSolaLevel bool) (listQueryParams, error) {
+	filters, err := buildFilterBuilderFromRequest(r, includeSolaLevel)
 	if err != nil {
 		return listQueryParams{}, err
 	}

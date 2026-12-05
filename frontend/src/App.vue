@@ -87,6 +87,15 @@
           <AscensionStatsView :refresh="ascensionRefreshTrigger" class="mt-16" />
         </el-tab-pane>
 
+        <el-tab-pane label="活动奖励" name="event-rewards" lazy>
+          <EventRewardsTab
+            v-model:player-id="sharedPlayerId"
+            :can-edit="canEdit"
+            :can-manage="canManage"
+            :current-user-id="currentUserId"
+          />
+        </el-tab-pane>
+
         <el-tab-pane label="无音区声骸主词条" name="echo-main" lazy>
           <EchoMainRecordInput
             v-if="canEdit"
@@ -125,6 +134,7 @@ import {
 const TacetRecordInput = defineAsyncComponent(() => import('./components/TacetRecordInput.vue'))
 const TacetRecordList = defineAsyncComponent(() => import('./components/TacetRecordList.vue'))
 const TacetStatsView = defineAsyncComponent(() => import('./components/TacetStatsView.vue'))
+const EventRewardsTab = defineAsyncComponent(() => import('./components/EventRewardsTab.vue'))
 const EchoMainRecordInput = defineAsyncComponent(() => import('./components/EchoMainRecordInput.vue'))
 const EchoMainRecordList = defineAsyncComponent(() => import('./components/EchoMainRecordList.vue'))
 const EchoMainStatsView = defineAsyncComponent(() => import('./components/EchoMainStatsView.vue'))
