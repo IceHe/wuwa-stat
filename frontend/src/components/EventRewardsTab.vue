@@ -105,18 +105,18 @@
       分钟/抽按总用时（分钟） ÷（实际获得的总星声 ÷ {{ astritesPerPull }}）计算。
       素材耗时按拿满星声的记录的平均耗时 ÷ 活动奖励数量估算。无星声奖励的活动使用全部记录。
     </p>
-    <el-table :data="summaryRows" stripe empty-text="暂无活动">
+    <el-table :data="summaryRows" stripe>
       <el-table-column label="活动" min-width="190">
         <template #default="{ row }">
-          <strong>{{ eventLabel(row.event) }}</strong>
-          <div class="field-note">{{ rewardSummary(row.event) }}</div>
+          <strong>{{ row.label }}</strong>
+          <div class="field-note">{{ row.reward }}</div>
         </template>
       </el-table-column>
       <el-table-column label="样本" width="75">
-        <template #default="{ row }">{{ row.stats?.record_count ?? 0 }}</template>
+        <template #default="{ row }">{{ row.sampleCount }}</template>
       </el-table-column>
       <el-table-column label="平均时长（分）" width="130">
-        <template #default="{ row }">{{ formatNumber(row.stats?.average_minutes) }}</template>
+        <template #default="{ row }">{{ formatNumber(row.minutes) }}</template>
       </el-table-column>
       <el-table-column label="众数时长（分）" width="130">
         <template #default="{ row }">{{ row.stats?.mode_minutes || '—' }}</template>
@@ -125,7 +125,7 @@
         <template #default="{ row }">{{ row.stats?.shortest_minutes ?? '—' }}</template>
       </el-table-column>
       <el-table-column label="分钟/抽" width="115">
-        <template #default="{ row }">{{ formatMinutesPerPull(row.stats?.seconds_per_astrite) }}</template>
+        <template #default="{ row }">{{ formatMinutesPerPull(row.secondsPerAstrite) }}</template>
       </el-table-column>
       <el-table-column label="其他素材（估算秒/件）" min-width="185">
         <template #default="{ row }">
@@ -213,18 +213,40 @@ const rewardSummary = (event: RewardEvent) => [
   ...eventMaterials(event)
 ].filter(({ quantity }) => quantity > 0).map(({ label, quantity }) => `${label} ×${quantity}`).join('，') || '0'
 
-const summaryRows = computed(() => {
-  const statsById = new Map(stats.value.map(stat => [stat.event_id, stat]))
-  return events.value
-    .filter(event => !filters.value.event_id || filters.value.event_id === event.id)
-    .map(event => ({ event, stats: statsById.get(event.id), materials: eventMaterials(event) }))
-})
-
 const numberFormatter = new Intl.NumberFormat('zh-CN', { maximumSignificantDigits: 4 })
 const formatNumber = (value?: number | null) => value == null ? '—' : numberFormatter.format(value)
 const astritesPerPull = 160
 const formatMinutesPerPull = (secondsPerAstrite?: number | null) =>
   formatNumber(secondsPerAstrite == null ? null : secondsPerAstrite * astritesPerPull / 60)
+
+const dailyTask = { astrites: 60, minutes: 5 }
+const dailyTaskRow = {
+  label: '每日日常任务',
+  reward: `固定对比 · 星声 ×${dailyTask.astrites}`,
+  sampleCount: '—',
+  minutes: dailyTask.minutes,
+  secondsPerAstrite: dailyTask.minutes * 60 / dailyTask.astrites,
+  materials: [],
+  stats: undefined
+}
+const summaryRows = computed(() => {
+  const statsById = new Map(stats.value.map(stat => [stat.event_id, stat]))
+  const activityRows = events.value
+    .filter(event => !filters.value.event_id || filters.value.event_id === event.id)
+    .map(event => {
+      const stat = statsById.get(event.id)
+      return {
+        label: eventLabel(event),
+        reward: rewardSummary(event),
+        sampleCount: stat?.record_count ?? 0,
+        minutes: stat?.average_minutes,
+        secondsPerAstrite: stat?.seconds_per_astrite,
+        materials: eventMaterials(event),
+        stats: stat
+      }
+    })
+  return [dailyTaskRow, ...activityRows]
+})
 const versionOrder = new Intl.Collator('en', { numeric: true })
 const mergeEvents = (items: RewardEvent[]) => {
   const catalog = new Map(eventsById.value)
