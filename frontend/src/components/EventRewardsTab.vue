@@ -138,6 +138,9 @@
       <el-table-column label="最短时长（分）" width="130">
         <template #default="{ row }">{{ row.stats?.shortest_minutes ?? '—' }}</template>
       </el-table-column>
+      <el-table-column label="最长时长（分）" width="130">
+        <template #default="{ row }">{{ row.stats?.longest_minutes ?? '—' }}</template>
+      </el-table-column>
       <el-table-column label="每抽耗时" width="115">
         <template #default="{ row }">{{ formatTimePerPull(row.secondsPerAstrite) }}</template>
       </el-table-column>

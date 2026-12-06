@@ -459,6 +459,7 @@ export interface EventRewardStats {
   record_count: number
   average_minutes: number
   shortest_minutes: number
+  longest_minutes: number
   mode_minutes: string
   seconds_per_astrite: number | null
   material_average_minutes: number | null

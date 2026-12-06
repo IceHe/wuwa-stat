@@ -53,6 +53,7 @@ type eventRewardStats struct {
 	RecordCount            int64    `json:"record_count"`
 	AverageMinutes         float64  `json:"average_minutes"`
 	ShortestMinutes        int32    `json:"shortest_minutes"`
+	LongestMinutes         int32    `json:"longest_minutes"`
 	ModeMinutes            string   `json:"mode_minutes"`
 	SecondsPerAstrite      *float64 `json:"seconds_per_astrite"`
 	MaterialAverageMinutes *float64 `json:"material_average_minutes"`
@@ -350,7 +351,7 @@ func (a *API) getEventRewardStats(w http.ResponseWriter, r *http.Request, _ auth
 			SELECT event_id, STRING_AGG(duration_minutes::text, ' / ' ORDER BY duration_minutes) AS mode_minutes
 			FROM frequencies WHERE frequency = max_frequency AND frequency > 1 GROUP BY event_id
 		)
-		SELECT f.event_id, COUNT(*), AVG(f.duration_minutes)::double precision, MIN(f.duration_minutes),
+		SELECT f.event_id, COUNT(*), AVG(f.duration_minutes)::double precision, MIN(f.duration_minutes), MAX(f.duration_minutes),
 			COALESCE(m.mode_minutes, ''),
 			SUM(f.duration_minutes)::double precision * 60 / NULLIF(SUM(f.astrites), 0),
 			(AVG(f.duration_minutes) FILTER (WHERE f.astrites = e.astrites))::double precision,
@@ -369,7 +370,7 @@ func (a *API) getEventRewardStats(w http.ResponseWriter, r *http.Request, _ auth
 	for rows.Next() {
 		var stat eventRewardStats
 		if err := rows.Scan(&stat.EventID, &stat.RecordCount, &stat.AverageMinutes, &stat.ShortestMinutes,
-			&stat.ModeMinutes, &stat.SecondsPerAstrite, &stat.MaterialAverageMinutes, &stat.MaterialSampleCount); err != nil {
+			&stat.LongestMinutes, &stat.ModeMinutes, &stat.SecondsPerAstrite, &stat.MaterialAverageMinutes, &stat.MaterialSampleCount); err != nil {
 			writeError(w, http.StatusInternalServerError, "加载活动统计失败")
 			return
 		}
