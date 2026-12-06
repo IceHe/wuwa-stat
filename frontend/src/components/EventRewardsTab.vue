@@ -22,9 +22,9 @@
         </div>
         <span v-if="selectedEvent" class="field-note">活动奖励 {{ rewardSummary(selectedEvent) }}</span>
       </el-form-item>
-      <div class="number-fields">
-        <el-form-item label="花费时间（分钟）" required>
-          <el-input-number v-model="duration" :min="1" :max="2147483647" :precision="0" controls-position="right" />
+      <div class="record-fields">
+        <el-form-item label="花费时间（时:分）" :error="durationError" class="duration-field" required>
+          <el-input v-model.trim="duration" placeholder="例如 1:20 或 0:05" @input="durationError = ''" />
         </el-form-item>
         <el-form-item label="获得星声" required>
           <el-input-number
@@ -116,7 +116,21 @@
         <template #default="{ row }">{{ row.sampleCount }}</template>
       </el-table-column>
       <el-table-column label="平均时长（分）" width="130">
-        <template #default="{ row }">{{ formatNumber(row.minutes) }}</template>
+        <template #default="{ row }">
+          <el-input-number
+            v-if="row.baseline"
+            v-model="dailyTaskMinutes"
+            aria-label="每日日常任务平均时长（分钟）"
+            title="日常时长设置保存在当前浏览器"
+            inputmode="decimal"
+            size="small"
+            :controls="false"
+            :min="0.01"
+            :value-on-clear="defaultDailyTaskMinutes"
+            class="daily-task-duration"
+          />
+          <span v-else>{{ formatNumber(row.minutes) }}</span>
+        </template>
       </el-table-column>
       <el-table-column label="众数时长（分）" width="130">
         <template #default="{ row }">{{ row.stats?.mode_minutes || '—' }}</template>
@@ -170,7 +184,8 @@ const currentGameDate = () => {
 const events = ref<RewardEvent[]>([])
 const eventId = ref<number>()
 const date = ref(currentGameDate())
-const duration = ref<number>()
+const duration = ref('')
+const durationError = ref('')
 const astrites = ref<number>()
 const dialogVisible = ref(false)
 const editingEvent = ref<RewardEvent>()
@@ -219,16 +234,27 @@ const astritesPerPull = 160
 const formatMinutesPerPull = (secondsPerAstrite?: number | null) =>
   formatNumber(secondsPerAstrite == null ? null : secondsPerAstrite * astritesPerPull / 60)
 
-const dailyTask = { astrites: 60, minutes: 5 }
-const dailyTaskRow = {
+const dailyTaskAstrites = 60
+const defaultDailyTaskMinutes = 5
+const dailyTaskMinutesStorageKey = 'wuwa_stat_daily_task_minutes'
+const savedDailyTaskMinutes = Number(localStorage.getItem(dailyTaskMinutesStorageKey))
+const dailyTaskMinutes = ref<number | null>(
+  Number.isFinite(savedDailyTaskMinutes) && savedDailyTaskMinutes >= 0.01 ? savedDailyTaskMinutes : defaultDailyTaskMinutes
+)
+const dailyTaskRow = computed(() => ({
+  baseline: true,
   label: '每日日常任务',
-  reward: `固定对比 · 星声 ×${dailyTask.astrites}`,
+  reward: `对比基准 · 星声 ×${dailyTaskAstrites}`,
   sampleCount: '—',
-  minutes: dailyTask.minutes,
-  secondsPerAstrite: dailyTask.minutes * 60 / dailyTask.astrites,
+  secondsPerAstrite: (dailyTaskMinutes.value ?? defaultDailyTaskMinutes) * 60 / dailyTaskAstrites,
   materials: [],
   stats: undefined
-}
+}))
+
+watch(dailyTaskMinutes, minutes => {
+  if (minutes != null) localStorage.setItem(dailyTaskMinutesStorageKey, String(minutes))
+})
+
 const summaryRows = computed(() => {
   const statsById = new Map(stats.value.map(stat => [stat.event_id, stat]))
   const activityRows = events.value
@@ -245,7 +271,7 @@ const summaryRows = computed(() => {
         stats: stat
       }
     })
-  return [dailyTaskRow, ...activityRows]
+  return [dailyTaskRow.value, ...activityRows]
 })
 const versionOrder = new Intl.Collator('en', { numeric: true })
 const mergeEvents = (items: RewardEvent[]) => {
@@ -341,8 +367,19 @@ const handleEventSaved = (event: RewardEvent) => {
 
 const submitRecord = async () => {
   if (saving.value) return
-  if (!date.value || !playerId.value.trim() || !eventId.value || !duration.value || astrites.value == null) {
-    ElMessage.warning('请填写日期、玩家 ID、活动、花费时间和实际获得的星声')
+  if (!date.value || !playerId.value.trim() || !eventId.value || astrites.value == null) {
+    ElMessage.warning('请填写日期、玩家 ID、活动和实际获得的星声')
+    return
+  }
+
+  const match = /^(\d+)[:：]([0-5]?\d)$/.exec(duration.value)
+  if (!match) {
+    durationError.value = '请输入时:分，分钟为 0–59'
+    return
+  }
+  const durationMinutes = Number(match[1]) * 60 + Number(match[2])
+  if (durationMinutes < 1 || durationMinutes > 2147483647) {
+    durationError.value = durationMinutes < 1 ? '用时至少 1 分钟' : '用时超出可录入范围'
     return
   }
 
@@ -350,12 +387,12 @@ const submitRecord = async () => {
   try {
     await eventRewardsApi.createRecord({
       event_id: eventId.value, date: date.value, player_id: playerId.value,
-      duration_minutes: duration.value, astrites: astrites.value
+      duration_minutes: durationMinutes, astrites: astrites.value
     })
     ElMessage.success('录入成功')
     dateEdited = false
     date.value = currentGameDate()
-    duration.value = undefined
+    duration.value = ''
     astrites.value = selectedEvent.value?.astrites === 0 ? 0 : undefined
     page.value = 1
     loadResults()
@@ -428,11 +465,14 @@ onBeforeUnmount(() => clearTimeout(dateTimer))
 
 .el-form--inline .el-select { width: 230px; }
 
-.number-fields {
+.record-fields {
   display: flex;
   flex-wrap: wrap;
   gap: 0 16px;
 }
+
+.duration-field { width: 160px; }
+.daily-task-duration { width: 90px; }
 
 .field-note {
   color: var(--el-text-color-secondary);
