@@ -102,7 +102,7 @@
   <el-card class="spaced-card" v-loading="statsLoading || eventsLoading">
     <template #header><span>按活动统计</span></template>
     <p class="field-note">
-      分钟/抽按总用时（分钟） ÷（实际获得的总星声 ÷ {{ astritesPerPull }}）计算。
+      每抽耗时按总用时 ÷（实际获得的总星声 ÷ {{ astritesPerPull }}）计算。
       素材耗时按拿满星声的记录的平均耗时 ÷ 活动奖励数量估算。无星声奖励的活动使用全部记录。
     </p>
     <el-table :data="summaryRows" stripe>
@@ -138,8 +138,8 @@
       <el-table-column label="最短时长（分）" width="130">
         <template #default="{ row }">{{ row.stats?.shortest_minutes ?? '—' }}</template>
       </el-table-column>
-      <el-table-column label="分钟/抽" width="115">
-        <template #default="{ row }">{{ formatMinutesPerPull(row.secondsPerAstrite) }}</template>
+      <el-table-column label="每抽耗时" width="115">
+        <template #default="{ row }">{{ formatTimePerPull(row.secondsPerAstrite) }}</template>
       </el-table-column>
       <el-table-column label="其他素材（估算秒/件）" min-width="185">
         <template #default="{ row }">
@@ -231,8 +231,16 @@ const rewardSummary = (event: RewardEvent) => [
 const numberFormatter = new Intl.NumberFormat('zh-CN', { maximumSignificantDigits: 4 })
 const formatNumber = (value?: number | null) => value == null ? '—' : numberFormatter.format(value)
 const astritesPerPull = 160
-const formatMinutesPerPull = (secondsPerAstrite?: number | null) =>
-  formatNumber(secondsPerAstrite == null ? null : secondsPerAstrite * astritesPerPull / 60)
+const formatTimePerPull = (secondsPerAstrite?: number | null) => {
+  if (secondsPerAstrite == null) return '—'
+
+  const totalSeconds = Math.round(secondsPerAstrite * astritesPerPull)
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor(totalSeconds / 60) % 60
+  const seconds = totalSeconds % 60
+  const minuteSecond = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+  return hours > 0 ? `${hours}:${minuteSecond}` : minuteSecond
+}
 
 const dailyTaskAstrites = 60
 const defaultDailyTaskMinutes = 5
